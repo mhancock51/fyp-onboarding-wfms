@@ -144,12 +144,23 @@ namespace OnboardingWFMSApi.BusinessLogic.AccountLogic
             }
             else
             {
+                // registration happens before authentication, so resolve related records in the
+                // invited account's tenant rather than relying on the ambient tenant context
+                DepartmentTable department = await _departmentRepository.GetByIdForTenant(account.DepartmentId, account.TenantId);
+                if (department == null)
+                {
+                    return new HTTPResponse<InvitedAccountDTO, string>() { Success = false, HttpCode = 400, Error = "Department doesn't exist" };
+                }
+
+                OrganisationTable organisation = await _organisationRepository.GetByIdForTenant(account.OrganisationId, account.TenantId);
+                if (organisation == null)
+                {
+                    return new HTTPResponse<InvitedAccountDTO, string>() { Success = false, HttpCode = 400, Error = "Organisation doesn't exist" };
+                }
+
                 // create DTO
                 InvitedAccountDTO invitedAccount = _mapper.Map<InvitedAccountDTO>(account);
-                DepartmentTable department = await _departmentRepository.GetById(account.DepartmentId);
                 invitedAccount.DepartmentName = department.DisplayName;
-
-                OrganisationTable organisation = await _organisationRepository.GetById(invitedAccount.OrganisationId);
                 invitedAccount.OrganisationName = organisation.Name;
 
                 return new HTTPResponse<InvitedAccountDTO, string>() { Success = true, HttpCode = 200, Data = invitedAccount };
@@ -159,7 +170,7 @@ namespace OnboardingWFMSApi.BusinessLogic.AccountLogic
         public async Task<HTTPResponse<string, string>> InviteUser(string displayName, string emailAddress, string departmentId)
         {
             var result = await _tenantEntitlementLogic.CanInviteUser();
-            if (!result.Success || !result.HasData)
+            if (!result.Success)
             {
                 return new HTTPResponse<string, string>()
                 {
@@ -167,6 +178,12 @@ namespace OnboardingWFMSApi.BusinessLogic.AccountLogic
                     Error = result.Error,
                     HttpCode = result.HttpCode
                 };
+            }
+
+            var tenantId = _currentTenantService.TenantId;
+            if (string.IsNullOrWhiteSpace(tenantId))
+            {
+                return new HTTPResponse<string, string>() { Success = false, Error = "Unable to resolve tenant context", HttpCode = 401 };
             }
             
             // check email address doesn't already exist
@@ -182,12 +199,20 @@ namespace OnboardingWFMSApi.BusinessLogic.AccountLogic
                 return new HTTPResponse<string, string>() { Success = false, Error = "Department doesn't exist", HttpCode = 400 };
             }
 
+            // check organisation exists for tenant
+            var organisation = await _organisationRepository.FindAsync(o => o.TenantId == tenantId);
+            if (organisation == null)
+            {
+                return new HTTPResponse<string, string>() { Success = false, Error = "Organisation doesn't exist", HttpCode = 400 };
+            }
+
             // insert user record and set status to invited
             AccountTable account = new AccountTable()
             {
                 EmailAddress = emailAddress,
                 IsSupervisor = false,
-                OrganisationId = "organisation",
+                OrganisationId = organisation.Id,
+                TenantId = tenantId,
                 DepartmentId = departmentId,
                 DisplayName = displayName,
                 HashedPassword = "",
