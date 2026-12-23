@@ -11,6 +11,7 @@ namespace OnboardingWFMSApi.DataAccess.Repositories
     public interface IDepartmentRepository : IRepository<DepartmentTable>
     {
         public Task<DepartmentTable> GetDepartmentByName(string name);
+        public Task<DepartmentTable> GetByIdForTenant(string id, string tenantId);
     }
 
     public class DepartmentRepository : BaseRepository<DepartmentTable>, IDepartmentRepository
@@ -27,6 +28,11 @@ namespace OnboardingWFMSApi.DataAccess.Repositories
         public async Task<DepartmentTable> GetDepartmentByName(string name)
         {
             return await _dbContext.Departments.FirstOrDefaultAsync(i => i.DisplayName.ToLower() == name);
+        }
+
+        public async Task<DepartmentTable> GetByIdForTenant(string id, string tenantId)
+        {
+            return await _dbContext.Departments.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == id && i.TenantId == tenantId);
         }
     }
 }

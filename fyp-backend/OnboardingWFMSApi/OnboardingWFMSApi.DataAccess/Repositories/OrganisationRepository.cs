@@ -11,6 +11,7 @@ namespace OnboardingWFMSApi.DataAccess.Repositories
     public interface IOrganisationRepository : IRepository<OrganisationTable>
     {
         public Task<int> GetNumberOfOrganisations();
+        public Task<OrganisationTable> GetByIdForTenant(string id, string tenantId);
     }
 
     public class OrganisationRepository : BaseRepository<OrganisationTable>, IOrganisationRepository
@@ -45,6 +46,11 @@ namespace OnboardingWFMSApi.DataAccess.Repositories
         public async Task<int> GetNumberOfOrganisations()
         {
             return _dbContext.Organisations.Count();
+        }
+
+        public async Task<OrganisationTable> GetByIdForTenant(string id, string tenantId)
+        {
+            return await _dbContext.Organisations.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == id && o.TenantId == tenantId);
         }
     }
 }
